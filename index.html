@@ -631,6 +631,21 @@ ${cfg.join("\n")}
 
 {
 const GRADIO = "https://cdn.jsdelivr.net/npm/@gradio/client@1/dist/index.min.js";
+// Hugging Face Spaces reject cross-site requests that carry cookies, which the Gradio client sends by default.
+if (!window.__hfFetch) {
+  const of = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const u = typeof input === "string" ? input : (input && input.url) || String(input);
+    if (/\.hf\.space|huggingface\.co/.test(u)) {
+      init = { ...init, credentials: "omit" };
+      if (input instanceof Request) input = new Request(input, { credentials: "omit" });
+    }
+    return of(input, init);
+  };
+  const ES = window.EventSource;
+  if (ES) window.EventSource = class extends ES { constructor(u, c) { super(u, { ...(c || {}), withCredentials: false }); } };
+  window.__hfFetch = true;
+}
 const SPACES = { "TRELLIS": ["trellis-community/TRELLIS", "JeffreyXiang/TRELLIS"],
                  "Hunyuan3D-2": ["tencent/Hunyuan3D-2", "tencent/Hunyuan3D-2mini-Turbo"] };
 const $ = id => document.getElementById(id);
@@ -771,6 +786,12 @@ async function runTrellis(app, api, hf, img, seed) {
   try { await callEp(app, api, "/start_session", {}, hf); } catch (e) {}
   let image = hf(img);
   try { const pre = filesIn(await callEp(app, api, "/preprocess_image", { image }, hf, img)); if (pre[0]) image = hf(await (await fetch(pre[0])).blob()); } catch (e) {}
+  const opts = { image, multiimages: [], seed, ss_guidance_strength: 7.5, ss_sampling_steps: 12,
+    slat_guidance_strength: 3, slat_sampling_steps: 12, multiimage_algo: "stochastic", mesh_simplify: 0.95, texture_size: 1024 };
+  if (api.named_endpoints?.["/generate_and_extract_glb"]) {
+    log("Building 3D shape, colors and texture…"); bar(0.45, "TRELLIS: building model (1–4 min)");
+    return pick3D(filesIn(await callEp(app, api, "/generate_and_extract_glb", opts, hf, img)));
+  }
   log("Building 3D shape and colors…"); bar(0.45, "TRELLIS: building model");
   await callEp(app, api, "/image_to_3d", { image, multiimages: [], is_multiimage: false, seed, ss_guidance_strength: 7.5,
     ss_sampling_steps: 12, slat_guidance_strength: 3, slat_sampling_steps: 12, multiimage_algo: "stochastic" }, hf, img);
@@ -909,7 +930,7 @@ $("chatForm").addEventListener("submit", async e => {
 
   if (wantsGen) { say("Generating from your image — free GPU queue, usually 1–4 minutes."); if (await generateModel()) say("Model ready. Say \"make files\" when you want the print files."); else say("That didn't work — check the log, then try the other engine or add a token."); return; }
   if (isPrompt) {
-    const prompt = text.replace(/^(?:make|create|generate|build|model|design)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:3d\s+model\s+of\s+)?/i, "");
+    const prompt = text.replace(/^(?:ma?ke?|mkae|create|generate|build|model|design)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:(?:3d\s+)?model\s+of\s+(?:a\s+|an\s+)?)?/i, "").trim() || text;
     say(`Making "${prompt}" with Hunyuan3D-2 text-to-3D — usually 1–4 minutes.`);
     if (await generateModel(prompt)) say("Here it is. Want changes to size or colors, or should I make the files?");
     else say("Text-to-3D didn't work on the free server right now. Upload a picture of what you want and say \"generate\".");
