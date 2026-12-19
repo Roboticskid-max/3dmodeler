@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge3D</title>
+<meta name="claude:search" content="Forge3D turns an image into a coloured 3D model with free AI models, then makes print-ready multicolour 3MF files and single-colour No-AMS STL files. A 3D viewer sits beside step-by-step controls for colours, height and detail. An AI image-to-3D and print-prep tool for Bambu printers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6570,#9aa5b1);--line:light-dark(#e3e7eb,#263038);--card:light-dark(#f6f8fa,#161c22);--y:#ffd84a;--yink:#101418;--view:#1b2228}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.05;margin:0}
+button,input,select{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:22px clamp(16px,4vw,40px) 14px;max-width:1320px;margin:auto}
+header h1{font-size:clamp(32px,4.5vw,46px);font-weight:800;letter-spacing:-.02em}
+header p{margin:0;color:var(--mute)}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:20px;padding:0 clamp(16px,4vw,40px) 40px;max-width:1320px;margin:auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#viewWrap{order:-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.card h2{font-size:19px;font-weight:800;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+.n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--y);color:var(--yink);font-size:15px}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}
+label small{font-weight:400;color:var(--mute)}
+input[type=text],input[type=password],input[type=number],select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px;min-height:44px}
+input[type=range]{width:100%;accent-color:#e0b400;min-height:32px}
+.row{display:flex;gap:10px;align-items:end}.row>*{flex:1}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;cursor:pointer;color:var(--mute);display:grid;place-items:center;min-height:120px;position:relative}
+.drop:hover,.drop.over{border-color:#e0b400}
+.drop img{max-height:150px;max-width:100%;border-radius:8px}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{margin:0;flex:1 1 auto}
+.seg input{position:absolute;opacity:0}
+.seg span{display:block;text-align:center;padding:9px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;font-size:14px;min-height:44px;line-height:24px}
+.seg input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg input:focus-visible+span{outline:2px solid #e0b400;outline-offset:2px}
+.btn{width:100%;margin-top:16px;padding:12px 16px;min-height:48px;border:0;border-radius:12px;background:var(--y);color:var(--yink);font-weight:800;font-size:16px;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);margin-top:10px}
+:focus-visible{outline:2px solid #e0b400;outline-offset:2px}
+.or{text-align:center;color:var(--mute);font-size:13px;margin:10px 0 0}
+</style>
+<header>
+  <h1>Forge3D</h1>
+  <p>Image → 3D model → multicolor 3MF or No-AMS STL. Free, runs in Chrome.</p>
+</header>
+<main>
+<section id="controls">
+  <div class="card">
+    <h2><span class="n">1</span>Make a 3D model</h2>
+    <div class="drop" id="imgDrop"><input type="file" id="imgIn" accept="image/*" aria-label="Choose image"><div id="imgHint">Drop an image here or click<br><small>One object, plain background works best</small></div></div>
+    <label>AI engine <small>free, hosted on Hugging Face</small></label>
+    <div class="seg" role="radiogroup">
+      <label><input type="radio" name="eng" id="engT" value="TRELLIS" checked><span>TRELLIS · best color</span></label>
+      <label><input type="radio" name="eng" id="engH" value="Hunyuan3D-2"><span>Hunyuan3D-2 · sharper shape</span></label>
+    </div>
+    <div class="row">
+      <div><label for="seed">Seed</label><input type="number" id="seed" value="1"></div>
+      <div><label for="tok">HF token <small>optional</small></label><input type="password" id="tok" placeholder="hf_…" autocomplete="off"></div>
+    </div>
+    <button class="btn" id="genBtn">Generate 3D model</button>
+    <p class="or">or load a model you already have</p>
+    <div class="drop" id="modDrop" style="min-height:70px"><input type="file" id="modIn" accept=".glb,.gltf,.obj,.stl,.ply" aria-label="Choose model file"><div id="modHint">GLB · OBJ · STL · PLY</div></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">2</span>Make print files</h2>
+    <label>Output</label>
+    <div class="seg" role="radiogroup">
+      <label><input type="radio" name="mode" id="mBoth" value="both" checked><span>Color + No AMS</span></label>
+      <label><input type="radio" name="mode" id="mMulti" value="multi"><span>Color (AMS)</span></label>
+      <label><input type="radio" name="mode" id="mSingle" value="single"><span>No AMS</span></label>
+    </div>
+    <label for="cols">Colors <small id="colsV">4</small></label><input type="range" id="cols" min="2" max="8" value="4">
+    <label for="hgt">Height <small id="hgtV">60 mm</small></label><input type="range" id="hgt" min="15" max="250" value="60">
+    <label for="det">Detail <small id="detV">180</small></label><input type="range" id="det" min="100" max="300" step="10" value="180">
+    <label for="smo">Smoothing <small id="smoV">0.8</small></label><input type="range" id="smo" min="0" max="1.5" step="0.1" value="0.8">
+    <label for="cut">Flat base cut <small id="cutV">0.6 mm</small></label><input type="range" id="cut" min="0" max="5" step="0.1" value="0.6">
+    <label for="upax">Model up-axis</label>
+    <select id="upax"><option value="auto">Auto</option><option value="y">Y-up (most GLB/OBJ)</option><option value="z">Z-up (most STL)</option></select>
+    <button class="btn" id="prepBtn" disabled>Make print files</button>
+  </div>
+</section>
+
+<style>
+#viewWrap{display:flex;flex-direction:column;gap:16px}
+#stage{position:relative;background:var(--view);border-radius:16px;overflow:hidden;height:clamp(340px,62vh,640px)}
+#stage canvas{display:block;width:100%;height:100%}
+#tag{position:absolute;left:14px;top:12px;background:rgba(0,0,0,.55);color:#fff;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:600}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#8d99a5;text-align:center;padding:20px;pointer-events:none}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;background:linear-gradient(transparent,rgba(0,0,0,.7));color:#fff;display:none}
+#bar div{height:6px;background:rgba(255,255,255,.2);border-radius:3px;margin-top:6px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--y);transition:width .2s}
+.out{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:600px){.out{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:30px;font-weight:800;line-height:1.1}
+.sw{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sw div{display:flex;align-items:center;gap:7px;font-size:13px;padding:4px 9px 4px 4px;border:1px solid var(--line);border-radius:999px}
+.sw b{width:22px;height:22px;border-radius:50%;border:1px solid rgba(128,128,128,.5)}
+.dl a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 13px;margin-top:8px;border-radius:10px;background:var(--bg);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;min-height:44px}
+.dl a:hover{border-color:#e0b400}
+.dl a small{color:var(--mute);font-weight:400}
+pre#log{margin:0;white-space:pre-wrap;font-size:13px;color:var(--mute);max-height:180px;overflow:auto}
+.tips{font-size:14px;color:var(--mute)}
+#chat{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.msg{padding:9px 12px;border-radius:12px;max-width:85%;font-size:15px}
+.msg.bot{background:var(--bg);border:1px solid var(--line);align-self:flex-start}
+.msg.me{background:var(--y);color:var(--yink);align-self:flex-end}
+.tips b{color:var(--ink)}
+</style>
+<section id="viewWrap">
+  <div id="stage"><div id="tag">Viewer</div><div id="empty">Your model shows up here.<br>Drag to rotate · scroll to zoom</div><div id="bar"><span id="barTxt">Working…</span><div><i id="barFill"></i></div></div></div>
+  <div class="card" id="chatCard" style="margin:0">
+    <h2>Chat</h2>
+    <div id="chat" aria-live="polite"><div class="msg bot">Tell me what to do. Try: <b>a small owl made of copper</b> (text → 3D), <b>generate</b> (uses your image), <b>4 colors 80mm</b>, <b>no ams</b>, <b>make files</b>.</div></div>
+    <form id="chatForm" class="row" style="margin-top:10px"><input type="text" id="chatIn" placeholder="Describe a model or give a command…" autocomplete="off"><button class="btn" style="margin:0;flex:0 0 96px" type="submit">Send</button></form>
+  </div>
+  <div class="out">
+    <div class="card" style="margin:0">
+      <h2>Result</h2>
+      <div class="big" id="size">—</div>
+      <div class="sw" id="sw"></div>
+      <div class="dl" id="dl"></div>
+    </div>
+    <div class="card" style="margin:0">
+      <h2>Log</h2>
+      <pre id="log">Ready.</pre>
+    </div>
+  </div>
+  <div class="card tips">
+    <b>Bambu Studio:</b> open the <b>.3mf</b> — each color is its own part; load your filaments and set each part's filament in the Objects list if needed.
+    <b>No AMS:</b> print the <b>NoAMS</b> STL. If a slicer ignores the 3MF parts, import every STL from the parts zip at once and answer <b>Yes</b> to "load as a single object with multiple parts".
+    Free GPU time on Hugging Face is limited; a free token from huggingface.co/settings/tokens (Read) raises it.
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
+
+// Forge3D core: coloured mesh -> N closed colour parts + single-colour body.
+// Pure JS (no DOM), so it runs in Chrome and in Node for testing.
+
+function srgbFromLinear(c) {
+  return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+}
+
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+// meshes: [{pos:Float32Array(xyz), idx:Uint32Array|null, uv:Float32Array|null, col:Float32Array(rgb 0..1 sRGB)|null,
+//           img:{data:Uint8ClampedArray,w,h,flipY}|null, factor:[r,g,b] 0..1}]  -- positions already Z-up
+export async function prepare(meshes, o, progress = () => {}) {
+  const log = [];
+  const opt = Object.assign({ height: 60, colors: 4, detail: 180, smooth: 0.8, baseCut: 0.6, cleanup: 2,
+    multi: true, single: true }, o);
+
+  // ---------- scale & centre
+  let lo = [1e30, 1e30, 1e30], hi = [-1e30, -1e30, -1e30];
+  for (const m of meshes) for (let i = 0; i < m.pos.length; i += 3)
+    for (let a = 0; a < 3; a++) { const v = m.pos[i + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+  const zext = hi[2] - lo[2];
+  if (!(zext > 0)) throw new Error("Model has no height.");
+  const s = opt.height / zext, cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2, cz = lo[2];
+  for (const m of meshes) for (let i = 0; i < m.pos.length; i += 3) {
+    m.pos[i] = (m.pos[i] - cx) * s; m.pos[i + 1] = (m.pos[i + 1] - cy) * s; m.pos[i + 2] = (m.pos[i + 2] - cz) * s;
+  }
+  lo = [(lo[0] - cx) * s, (lo[1] - cy) * s, 0]; hi = [(hi[0] - cx) * s, (hi[1] - cy) * s, opt.height];
+  const ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+  const pitch = Math.max(...ext) / Math.max(60, opt.detail | 0);
+  log.push(`Scaled to ${ext.map(v => v.toFixed(1)).join(" × ")} mm, voxel ${pitch.toFixed(3)} mm`);
+
+  // ---------- grid
+  const pad = 4;
+  const org = lo.map(v => v - pad * pitch);
+  const nx = Math.ceil(ext[0] / pitch) + 2 * pad + 1, ny = Math.ceil(ext[1] / pitch) + 2 * pad + 1,
+    nz = Math.ceil(ext[2] / pitch) + 2 * pad + 1;
+  const N = nx * ny * nz, sy = nx, sz = nx * ny;
+  const I = (x, y, z) => x + y * sy + z * sz;
+
+  // ---------- surface sampling
+  progress(0.08, "Sampling surface colours");
+  const cnt = new Uint32Array(N), cr = new Float32Array(N), cg = new Float32Array(N), cb = new Float32Array(N);
+  const tri = meshes.map(m => {
+    const nt = m.idx ? m.idx.length / 3 : m.pos.length / 9;
+    const area = new Float64Array(nt + 1);
+    for (let t = 0; t < nt; t++) {
+      const [a, b, c] = triIdx(m, t);
+      area[t + 1] = area[t] + triArea(m.pos, a, b, c);
+    }
+    return { nt, area };
+  });
+  const totalArea = tri.reduce((t, x) => t + x.area[x.nt], 0);
+  const spacing = pitch * 0.45;
+  const nTotal = Math.min(8e6, Math.max(2e5, totalArea / (spacing * spacing)));
+  let done = 0;
+  for (let mi = 0; mi < meshes.length; mi++) {
+    const m = meshes[mi], { nt, area } = tri[mi], A = area[nt];
+    if (A <= 0) continue;
+    const n = Math.max(2000, Math.round(nTotal * A / totalArea));
+    const out = [0, 0, 0];
+    for (let k = 0; k < n; k++) {
+      const r = Math.random() * A;
+      let L = 0, H = nt; while (L < H) { const M = (L + H) >> 1; if (area[M + 1] < r) L = M + 1; else H = M; }
+      const [a, b, c] = triIdx(m, L);
+      let u = Math.random(), v = Math.random(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+      const w = 1 - u - v;
+      const p = m.pos;
+      const px = w * p[a * 3] + u * p[b * 3] + v * p[c * 3];
+      const py = w * p[a * 3 + 1] + u * p[b * 3 + 1] + v * p[c * 3 + 1];
+      const pz = w * p[a * 3 + 2] + u * p[b * 3 + 2] + v * p[c * 3 + 2];
+      colorAt(m, a, b, c, w, u, v, out);
+      const ix = Math.min(nx - 1, Math.max(0, Math.floor((px - org[0]) / pitch)));
+      const iy = Math.min(ny - 1, Math.max(0, Math.floor((py - org[1]) / pitch)));
+      const iz = Math.min(nz - 1, Math.max(0, Math.floor((pz - org[2]) / pitch)));
+      const id = I(ix, iy, iz);
+      cnt[id]++; cr[id] += out[0]; cg[id] += out[1]; cb[id] += out[2];
+      if ((++done & 0x3ffff) === 0) { progress(0.08 + 0.22 * done / nTotal, "Sampling surface colours"); await tick(); }
+    }
+  }
+  const surface = new Uint8Array(N);
+  for (let i = 0; i < N; i++) surface[i] = cnt[i] > 0 ? 1 : 0;
+
+  // ---------- solid fill: thicken shell, flood outside, shrink back
+  progress(0.32, "Filling solid"); await tick();
+  const nb = [1, -1, sy, -sy, sz, -sz];
+  const interior = (i) => { const x = i % nx, y = ((i / sy) | 0) % ny, z = (i / sz) | 0;
+    return x > 0 && y > 0 && z > 0 && x < nx - 1 && y < ny - 1 && z < nz - 1; };
+  let solid = null, surfCount = 0;
+  for (let i = 0; i < N; i++) surfCount += surface[i];
+  for (let k = 1; k <= 4; k++) {
+    let thick = surface.slice();
+    for (let it = 0; it < k; it++) thick = dilate(thick, nx, ny, nz);
+    let thickCount = 0; for (let i = 0; i < N; i++) thickCount += thick[i];
+    const outside = floodOutside(thick, nx, ny, nz);
+    let filled = new Uint8Array(N), fc = 0;
+    for (let i = 0; i < N; i++) if (!outside[i]) { filled[i] = 1; fc++; }
+    if (fc > thickCount * 1.15 || k === 4) {
+      for (let it = 0; it < k; it++) filled = erode(filled, nx, ny, nz);
+      for (let i = 0; i < N; i++) if (surface[i]) filled[i] = 1;
+      solid = filled;
+      if (k > 1) log.push(`Mesh had holes; sealed gaps up to ${(k * pitch).toFixed(2)} mm`);
+      break;
+    }
+    await tick();
+  }
+  let solidCount = 0; for (let i = 0; i < N; i++) solidCount += solid[i];
+  if (solidCount < surfCount * 1.15) log.push("Warning: model looks open — result is a shell. Try lower Detail.");
+  if (opt.baseCut > 0) {
+    const z0 = pad + Math.round(opt.baseCut / pitch);
+    for (let z = 0; z < z0; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const i = I(x, y, z); solid[i] = 0; cnt[i] = 0;
+    }
+    log.push(`Flat base: trimmed ${opt.baseCut.toFixed(1)} mm off the bottom`);
+  }
+
+  // ---------- colour reduction
+  progress(0.42, "Reducing colours"); await tick();
+  const colored = [];
+  for (let i = 0; i < N; i++) if (cnt[i] && solid[i]) colored.push(i);
+  const K = opt.multi ? Math.max(1, Math.min(8, opt.colors | 0)) : 1;
+  const pts = new Float32Array(colored.length * 3);
+  colored.forEach((id, j) => { pts[j * 3] = cr[id] / cnt[id]; pts[j * 3 + 1] = cg[id] / cnt[id]; pts[j * 3 + 2] = cb[id] / cnt[id]; });
+  const { centers, labels } = kmeans(pts, K);
+  const lab = new Int8Array(N).fill(-1);
+  colored.forEach((id, j) => { lab[id] = labels[j]; });
+
+  // push labels inward (multi-source BFS through the solid)
+  progress(0.5, "Assigning interior"); await tick();
+  {
+    const q = new Int32Array(solidCount + colored.length + 8); let h = 0, t = 0;
+    for (const id of colored) q[t++] = id;
+    while (h < t) {
+      const id = q[h++];
+      if (!interior(id)) continue;
+      for (const d of nb) { const j = id + d; if (solid[j] && lab[j] < 0) { lab[j] = lab[id]; q[t++] = j; } }
+    }
+    for (let i = 0; i < N; i++) if (solid[i] && lab[i] < 0) lab[i] = 0;
+  }
+
+  // majority filter
+  if (K > 1) for (let it = 0; it < opt.cleanup; it++) {
+    progress(0.55 + it * 0.03, "Cleaning colour regions"); await tick();
+    const nl = lab.slice(), c = new Int32Array(K);
+    for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+      const id = I(x, y, z); if (!solid[id]) continue;
+      c.fill(0);
+      for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const l = lab[id + dx + dy * sy + dz * sz]; if (l >= 0) c[l]++;
+      }
+      let best = lab[id], bc = c[best];
+      for (let k = 0; k < K; k++) if (c[k] > bc) { bc = c[k]; best = k; }
+      nl[id] = best;
+    }
+    lab.set(nl);
+  }
+
+  // order colours by volume
+  const vol = new Float64Array(K);
+  for (let i = 0; i < N; i++) if (lab[i] >= 0) vol[lab[i]]++;
+  const order = [...Array(K).keys()].filter(k => vol[k] > 0).sort((a, b) => vol[b] - vol[a]);
+  const totalVol = order.reduce((t, k) => t + vol[k], 0);
+  const palette = order.map(k => hex(centers.slice(k * 3, k * 3 + 3)));
+  const shares = order.map(k => vol[k] / totalVol);
+
+  // ---------- meshing
+  const field = new Float32Array(N), tmp = new Float32Array(N), vidx = new Int32Array(N);
+  const parts = [];
+  const mesh = async (fill, name, hexc, frac) => {
+    progress(frac, `Meshing ${name}`); await tick();
+    for (let i = 0; i < N; i++) field[i] = fill(i) ? 1 : 0;
+    if (opt.smooth > 0) blur3(field, tmp, nx, ny, nz, opt.smooth);
+    const g = surfaceNets(field, nx, ny, nz, 0.5, vidx);
+    for (let i = 0; i < g.positions.length; i += 3) {
+      g.positions[i] = g.positions[i] * pitch + org[0];
+      g.positions[i + 1] = g.positions[i + 1] * pitch + org[1];
+      g.positions[i + 2] = g.positions[i + 2] * pitch + org[2];
+    }
+    return { name, hex: hexc, ...g };
+  };
+  if (opt.multi && order.length > 1) {
+    for (let j = 0; j < order.length; j++) {
+      const k = order[j];
+      const p = await mesh(i => lab[i] === k, `Color ${j + 1}`, palette[j], 0.6 + 0.28 * j / order.length);
+      if (p.indices.length) parts.push({ ...p, share: shares[j] });
+    }
+  }
+  let single = null;
+  if (opt.single || !parts.length) single = await mesh(i => solid[i], "Single color", palette[0] || "#BBBBBB", 0.9);
+
+  // drop to z=0
+  let zmin = 1e30;
+  for (const g of [...parts, single].filter(Boolean)) for (let i = 2; i < g.positions.length; i += 3) zmin = Math.min(zmin, g.positions[i]);
+  let bl = [1e30, 1e30, 1e30], bh = [-1e30, -1e30, -1e30];
+  for (const g of [...parts, single].filter(Boolean)) for (let i = 0; i < g.positions.length; i += 3) {
+    g.positions[i + 2] -= zmin;
+    for (let a = 0; a < 3; a++) { const v = g.positions[i + a]; if (v < bl[a]) bl[a] = v; if (v > bh[a]) bh[a] = v; }
+  }
+  const size = [0, 1, 2].map(a => bh[a] - bl[a]);
+  log.push(`Final size ${size.map(v => v.toFixed(1)).join(" × ")} mm`);
+  if (parts.length) log.push(`${parts.length} colour parts: ${parts.map(p => p.hex).join(", ")}`);
+  progress(1, "Done");
+  return { parts, single: opt.single ? single : null, palette, shares, size, log };
+}
+
+// ---------------------------------------------------------------- helpers
+function triIdx(m, t) {
+  if (m.idx) return [m.idx[t * 3], m.idx[t * 3 + 1], m.idx[t * 3 + 2]];
+  return [t * 3, t * 3 + 1, t * 3 + 2];
+}
+function triArea(p, a, b, c) {
+  const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2];
+  const vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2];
+  const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+  return 0.5 * Math.sqrt(x * x + y * y + z * z);
+}
+function colorAt(m, a, b, c, w, u, v, out) {
+  if (m.img && m.uv) {
+    const U = w * m.uv[a * 2] + u * m.uv[b * 2] + v * m.uv[c * 2];
+    const V = w * m.uv[a * 2 + 1] + u * m.uv[b * 2 + 1] + v * m.uv[c * 2 + 1];
+    const fu = U - Math.floor(U), fv = V - Math.floor(V);
+    const { data, w: W, h: H, flipY } = m.img;
+    const x = Math.min(W - 1, Math.round(fu * (W - 1)));
+    const y = Math.min(H - 1, Math.round((flipY ? 1 - fv : fv) * (H - 1)));
+    const o = (y * W + x) * 4, f = m.factor || [1, 1, 1];
+    out[0] = data[o] * f[0]; out[1] = data[o + 1] * f[1]; out[2] = data[o + 2] * f[2];
+    return;
+  }
+  if (m.col) {
+    const C = m.col;
+    for (let k = 0; k < 3; k++) out[k] = 255 * (w * C[a * 3 + k] + u * C[b * 3 + k] + v * C[c * 3 + k]);
+    return;
+  }
+  const f = m.factor || [0.75, 0.75, 0.75];
+  out[0] = 255 * f[0]; out[1] = 255 * f[1]; out[2] = 255 * f[2];
+}
+function dilate(a, nx, ny, nz) {
+  const o = a.slice(), sy = nx, sz = nx * ny;
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const i = x + y * sy + z * sz;
+    if (!a[i] && (a[i + 1] | a[i - 1] | a[i + sy] | a[i - sy] | a[i + sz] | a[i - sz])) o[i] = 1;
+  }
+  return o;
+}
+function erode(a, nx, ny, nz) {
+  const o = new Uint8Array(a.length), sy = nx, sz = nx * ny;
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const i = x + y * sy + z * sz;
+    if (a[i] && a[i + 1] && a[i - 1] && a[i + sy] && a[i - sy] && a[i + sz] && a[i - sz]) o[i] = 1;
+  }
+  return o;
+}
+function floodOutside(wall, nx, ny, nz) {
+  const N = nx * ny * nz, sy = nx, sz = nx * ny, out = new Uint8Array(N), q = new Int32Array(N);
+  let h = 0, t = 0;
+  const push = i => { if (!wall[i] && !out[i]) { out[i] = 1; q[t++] = i; } };
+  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++)
+    if (x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1) push(x + y * sy + z * sz);
+  while (h < t) {
+    const i = q[h++], x = i % nx, y = ((i / sy) | 0) % ny, z = (i / sz) | 0;
+    if (x > 0) push(i - 1); if (x < nx - 1) push(i + 1);
+    if (y > 0) push(i - sy); if (y < ny - 1) push(i + sy);
+    if (z > 0) push(i - sz); if (z < nz - 1) push(i + sz);
+  }
+  return out;
+}
+function blur3(f, tmp, nx, ny, nz, sigma) {
+  const r = Math.max(1, Math.ceil(2 * sigma));
+  const k = []; let ks = 0;
+  for (let i = -r; i <= r; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); k.push(v); ks += v; }
+  for (let i = 0; i < k.length; i++) k[i] /= ks;
+  const strides = [1, nx, nx * ny], dims = [nx, ny, nz];
+  for (let ax = 0; ax < 3; ax++) {
+    const st = strides[ax], n = dims[ax];
+    const src = ax % 2 === 0 ? f : tmp, dst = ax % 2 === 0 ? tmp : f;
+    for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const i = x + y * nx + z * nx * ny, c = ax === 0 ? x : ax === 1 ? y : z;
+      let s = 0;
+      for (let j = -r; j <= r; j++) { const cc = c + j; if (cc >= 0 && cc < n) s += src[i + j * st] * k[j + r]; }
+      dst[i] = s;
+    }
+  }
+  f.set(tmp); // three passes: f->tmp->f->tmp, result in tmp
+}
+
+// Naive surface nets: closed, consistently oriented mesh of {field > level}.
+function surfaceNets(f, nx, ny, nz, level, vidx) {
+  const sy = nx, sz = nx * ny;
+  vidx.fill(-1);
+  const P = [], T = [];
+  const corner = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+  const edges = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  const val = new Float32Array(8);
+  for (let z = 0; z < nz - 1; z++) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
+    let mask = 0;
+    for (let c = 0; c < 8; c++) {
+      const [dx, dy, dz] = corner[c];
+      val[c] = f[(x + dx) + (y + dy) * sy + (z + dz) * sz] - level;
+      if (val[c] > 0) mask |= 1 << c;
+    }
+    if (mask === 0 || mask === 255) continue;
+    let ax = 0, ay = 0, az = 0, n = 0;
+    for (const [a, b] of edges) {
+      if ((val[a] > 0) === (val[b] > 0)) continue;
+      const t = val[a] / (val[a] - val[b]);
+      ax += corner[a][0] + t * (corner[b][0] - corner[a][0]);
+      ay += corner[a][1] + t * (corner[b][1] - corner[a][1]);
+      az += corner[a][2] + t * (corner[b][2] - corner[a][2]);
+      n++;
+    }
+    vidx[x + y * sy + z * sz] = P.length / 3;
+    P.push(x + ax / n, y + ay / n, z + az / n);
+  }
+  // one quad per grid edge with a sign change, between the 4 cells sharing it
+  const quad = (a, b, c, d, flip) => {
+    if (a < 0 || b < 0 || c < 0 || d < 0) return;
+    if (flip) T.push(a, c, b, a, d, c); else T.push(a, b, c, a, c, d);
+  };
+  for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+    const i = x + y * sy + z * sz, inside = f[i] > level;
+    if (x < nx - 1 && inside !== (f[i + 1] > level))
+      quad(vidx[i], vidx[i - sy], vidx[i - sy - sz], vidx[i - sz], !inside);
+    if (y < ny - 1 && inside !== (f[i + sy] > level))
+      quad(vidx[i], vidx[i - sz], vidx[i - 1 - sz], vidx[i - 1], !inside);
+    if (z < nz - 1 && inside !== (f[i + sz] > level))
+      quad(vidx[i], vidx[i - 1], vidx[i - 1 - sy], vidx[i - sy], !inside);
+  }
+  const positions = new Float32Array(P), indices = new Uint32Array(T);
+  // guarantee outward normals
+  if (signedVolume(positions, indices) < 0) for (let t = 0; t < indices.length; t += 3) {
+    const s = indices[t + 1]; indices[t + 1] = indices[t + 2]; indices[t + 2] = s;
+  }
+  return { positions, indices };
+}
+function signedVolume(p, ix) {
+  let v = 0;
+  for (let t = 0; t < ix.length; t += 3) {
+    const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+    v += p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) - p[a + 1] * (p[b] * p[c + 2] - p[b + 2] * p[c])
+       + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c]);
+  }
+  return v / 6;
+}
+function kmeans(pts, K, iters = 20) {
+  const n = pts.length / 3;
+  const centers = new Float64Array(K * 3), labels = new Int8Array(n);
+  if (n === 0) { centers.fill(190); return { centers, labels }; }
+  if (K === 1) {
+    const c = [0, 0, 0]; for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) c[a] += pts[i * 3 + a];
+    centers.set(c.map(v => v / n)); return { centers, labels };
+  }
+  const S = Math.min(n, 30000), samp = new Int32Array(S);
+  for (let i = 0; i < S; i++) samp[i] = Math.floor(Math.random() * n);
+  const d2 = (i, k) => { let s = 0; for (let a = 0; a < 3; a++) { const d = pts[i * 3 + a] - centers[k * 3 + a]; s += d * d; } return s; };
+  // k-means++
+  let first = samp[Math.floor(Math.random() * S)];
+  for (let a = 0; a < 3; a++) centers[a] = pts[first * 3 + a];
+  const md = new Float64Array(S).fill(Infinity);
+  for (let k = 1; k < K; k++) {
+    let tot = 0;
+    for (let j = 0; j < S; j++) { md[j] = Math.min(md[j], d2(samp[j], k - 1)); tot += md[j]; }
+    let r = Math.random() * tot, pick = samp[S - 1];
+    for (let j = 0; j < S; j++) { r -= md[j]; if (r <= 0) { pick = samp[j]; break; } }
+    for (let a = 0; a < 3; a++) centers[k * 3 + a] = pts[pick * 3 + a];
+  }
+  const sl = new Int8Array(S);
+  for (let it = 0; it < iters; it++) {
+    const sum = new Float64Array(K * 3), c = new Int32Array(K);
+    for (let j = 0; j < S; j++) {
+      let best = 0, bd = Infinity;
+      for (let k = 0; k < K; k++) { const d = d2(samp[j], k); if (d < bd) { bd = d; best = k; } }
+      sl[j] = best; c[best]++;
+      for (let a = 0; a < 3; a++) sum[best * 3 + a] += pts[samp[j] * 3 + a];
+    }
+    let moved = 0;
+    for (let k = 0; k < K; k++) if (c[k]) for (let a = 0; a < 3; a++) {
+      const nv = sum[k * 3 + a] / c[k]; moved = Math.max(moved, Math.abs(nv - centers[k * 3 + a])); centers[k * 3 + a] = nv;
+    }
+    if (moved < 0.5) break;
+  }
+  for (let i = 0; i < n; i++) {
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < K; k++) { const d = d2(i, k); if (d < bd) { bd = d; best = k; } }
+    labels[i] = best;
+  }
+  return { centers, labels };
+}
+function hex(c) {
+  return "#" + [...c].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+// ---------------------------------------------------------------- exporters
+function stlBinary(positions, indices) {
+  const nt = indices.length / 3, buf = new ArrayBuffer(84 + nt * 50), dv = new DataView(buf);
+  dv.setUint32(80, nt, true);
+  let o = 84;
+  for (let t = 0; t < nt; t++) {
+    const a = indices[t * 3] * 3, b = indices[t * 3 + 1] * 3, c = indices[t * 3 + 2] * 3;
+    const ux = positions[b] - positions[a], uy = positions[b + 1] - positions[a + 1], uz = positions[b + 2] - positions[a + 2];
+    const vx = positions[c] - positions[a], vy = positions[c + 1] - positions[a + 1], vz = positions[c + 2] - positions[a + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    dv.setFloat32(o, nx / l, true); dv.setFloat32(o + 4, ny / l, true); dv.setFloat32(o + 8, nz / l, true); o += 12;
+    for (const q of [a, b, c]) { dv.setFloat32(o, positions[q], true); dv.setFloat32(o + 4, positions[q + 1], true); dv.setFloat32(o + 8, positions[q + 2], true); o += 12; }
+    o += 2;
+  }
+  return buf;
+}
+
+// Returns {path: string} for a 3MF package (core spec + Bambu Studio part/filament metadata).
+function threeMF(parts, name, bed = [90, 90]) {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  name = esc(name);
+  let bx0 = 1e30, bx1 = -1e30, by0 = 1e30, by1 = -1e30;
+  for (const p of parts) for (let i = 0; i < p.positions.length; i += 3) {
+    bx0 = Math.min(bx0, p.positions[i]); bx1 = Math.max(bx1, p.positions[i]);
+    by0 = Math.min(by0, p.positions[i + 1]); by1 = Math.max(by1, p.positions[i + 1]);
+  }
+  const tx = bed[0] - (bx0 + bx1) / 2, ty = bed[1] - (by0 + by1) / 2;
+  const enc = new TextEncoder(), chunks = [];
+  const put = s => chunks.push(enc.encode(s));
+  const comps = [], cfg = [];
+  const objXml = (p, i) => {
+    const id = i + 2;
+    put(`<object id="${id}" type="model" pid="1" pindex="${i}" name="${esc(p.name)}"><mesh><vertices>`);
+    let buf = [];
+    for (let k = 0; k < p.positions.length; k += 3) {
+      buf.push(`<vertex x="${p.positions[k].toFixed(3)}" y="${p.positions[k + 1].toFixed(3)}" z="${p.positions[k + 2].toFixed(3)}"/>`);
+      if (buf.length === 20000) { put(buf.join("")); buf = []; }
+    }
+    put(buf.join("") + "</vertices><triangles>"); buf = [];
+    for (let k = 0; k < p.indices.length; k += 3) {
+      buf.push(`<triangle v1="${p.indices[k]}" v2="${p.indices[k + 1]}" v3="${p.indices[k + 2]}"/>`);
+      if (buf.length === 20000) { put(buf.join("")); buf = []; }
+    }
+    put(buf.join("") + "</triangles></mesh></object>\n  ");
+  };
+  parts.forEach((p, i) => {
+    const id = i + 2;
+    comps.push(`<component objectid="${id}"/>`);
+    cfg.push(`  <part id="${id}" subtype="normal_part">\n   <metadata key="name" value="${esc(p.name)}"/>\n   <metadata key="extruder" value="${i + 1}"/>\n  </part>`);
+  });
+  const top = parts.length + 2;
+  const bases = parts.map(p => `<base name="${esc(p.name)}" displaycolor="${p.hex}FF"/>`).join("");
+  put(`<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02">
+ <metadata name="Title">${name}</metadata>
+ <metadata name="Application">Forge3D</metadata>
+ <resources>
+  <basematerials id="1">${bases}</basematerials>
+  `);
+  parts.forEach(objXml);
+  put(`<object id="${top}" type="model" name="${name}"><components>${comps.join("")}</components></object>
+ </resources>
+ <build><item objectid="${top}" transform="1 0 0 0 1 0 0 0 1 ${tx.toFixed(3)} ${ty.toFixed(3)} 0"/></build>
+</model>`);
+  let total = 0; for (const ch of chunks) total += ch.length;
+  const model = new Uint8Array(total); let off = 0; for (const ch of chunks) { model.set(ch, off); off += ch.length; }
+  const settings = `<?xml version="1.0" encoding="UTF-8"?>
+<config>
+ <object id="${top}">
+  <metadata key="name" value="${name}"/>
+  <metadata key="extruder" value="1"/>
+${cfg.join("\n")}
+ </object>
+</config>`;
+  return {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="application/xml"/></Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`,
+    "3D/3dmodel.model": model,
+    "Metadata/model_settings.config": settings,
+  };
+}
+
+
+{
+const GRADIO = "https://cdn.jsdelivr.net/npm/@gradio/client@1/dist/index.min.js";
+const SPACES = { "TRELLIS": ["trellis-community/TRELLIS", "JeffreyXiang/TRELLIS"],
+                 "Hunyuan3D-2": ["tencent/Hunyuan3D-2", "tencent/Hunyuan3D-2mini-Turbo"] };
+const $ = id => document.getElementById(id);
+const st = { image: null, model: null, ext: null, name: "model", urls: [] };
+
+// ---------- UI helpers
+const logEl = $("log");
+const log = m => { logEl.textContent = (logEl.textContent === "Ready." ? "" : logEl.textContent + "\n") + m; logEl.scrollTop = 1e9; };
+const bar = (f, m) => { $("bar").style.display = f == null ? "none" : "block"; if (f != null) { $("barFill").style.width = (f * 100).toFixed(0) + "%"; $("barTxt").textContent = m || ""; } };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+for (const [id, fmt] of [["cols", v => v], ["hgt", v => v + " mm"], ["det", v => v], ["smo", v => (+v).toFixed(1)], ["cut", v => (+v).toFixed(1) + " mm"]])
+  $(id).addEventListener("input", () => $(id + "V").textContent = fmt($(id).value));
+for (const d of ["imgDrop", "modDrop"]) {
+  $(d).addEventListener("dragover", () => $(d).classList.add("over"));
+  $(d).addEventListener("dragleave", () => $(d).classList.remove("over"));
+  $(d).addEventListener("drop", () => $(d).classList.remove("over"));
+}
+
+// ---------- viewer
+const stage = $("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1b2228);
+const cam = new THREE.PerspectiveCamera(40, 1, 0.01, 5000);
+const ctl = new OrbitControls(cam, renderer.domElement); ctl.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445060, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(2, 4, 3); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(-3, 1, -2); scene.add(fill);
+let shown = null, grid = null;
+const ro = new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); });
+ro.observe(stage);
+let busy = false;
+renderer.setAnimationLoop(() => { if (busy) return; ctl.update(); renderer.render(scene, cam); });
+function show(obj, tag) {
+  if (shown) scene.remove(shown); if (grid) scene.remove(grid);
+  shown = obj; scene.add(obj);
+  const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  const r = Math.max(s.x, s.y, s.z) || 1;
+  grid = new THREE.GridHelper(r * 2, 20, 0x3a4652, 0x2a333c); grid.position.set(c.x, box.min.y, c.z); scene.add(grid);
+  cam.position.set(c.x + r * 1.1, c.y + r * 0.7, c.z + r * 1.5); cam.near = r / 100; cam.far = r * 100; cam.updateProjectionMatrix();
+  ctl.target.copy(c); ctl.update();
+  $("tag").textContent = tag; $("empty").style.display = "none";
+}
+
+// ---------- loading models
+async function parseModel(buf, ext) {
+  if (ext === "glb" || ext === "gltf") return (await new GLTFLoader().parseAsync(buf, "")).scene;
+  if (ext === "obj") return new OBJLoader().parse(new TextDecoder().decode(buf));
+  const geo = ext === "stl" ? new STLLoader().parse(buf) : new PLYLoader().parse(buf);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xcfd6dd, vertexColors: !!geo.attributes.color, roughness: .6 }));
+}
+function setModel(obj, ext, name, tag) {
+  st.model = obj; st.ext = ext; st.name = (name || "model").replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9 _.-]+/g, "").trim().replace(/ /g, "_") || "model";
+  show(obj, tag); $("prepBtn").disabled = false;
+}
+$("modIn").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const ext = f.name.split(".").pop().toLowerCase();
+  try {
+    bar(0.3, "Loading " + f.name);
+    setModel(await parseModel(await f.arrayBuffer(), ext), ext, f.name, "Loaded: " + f.name);
+    $("modHint").textContent = f.name; log("Loaded " + f.name);
+  } catch (err) { log("Could not load that file: " + err.message); }
+  bar(null);
+});
+$("imgIn").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  st.image = f;
+  const img = document.createElement("img"); img.alt = "Selected image"; img.src = URL.createObjectURL(f);
+  $("imgHint").replaceChildren(img);
+});
+
+// textures -> pixel data
+function imageData(tex) {
+  const im = tex && tex.image; if (!im) return null;
+  const w = im.width || im.videoWidth, h = im.height || im.videoHeight; if (!w || !h) return null;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  return { data: g.getImageData(0, 0, w, h).data, w, h, flipY: tex.flipY };
+}
+function extractMeshes(root, ext, upSel) {
+  const yUp = upSel === "y" || (upSel === "auto" && ext !== "stl");
+  root.updateMatrixWorld(true);
+  const out = [], v = new THREE.Vector3();
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    const g = o.geometry, pa = g.attributes.position, n = pa.count, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+      if (yUp) { pos[i * 3] = v.x; pos[i * 3 + 1] = -v.z; pos[i * 3 + 2] = v.y; } else { pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z; }
+    }
+    const idx = g.index ? Uint32Array.from(g.index.array) : null;
+    const uv = g.attributes.uv ? Float32Array.from({ length: n * 2 }, (_, k) => k % 2 ? g.attributes.uv.getY(k >> 1) : g.attributes.uv.getX(k >> 1)) : null;
+    let col = null;
+    if (g.attributes.color) {
+      const ca = g.attributes.color, lin = ext === "glb" || ext === "gltf";
+      col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { const c = [ca.getX(i), ca.getY(i), ca.getZ(i)]; for (let k = 0; k < 3; k++) col[i * 3 + k] = lin ? srgbFromLinear(c[k]) : c[k]; }
+    }
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    const img = mat?.map ? imageData(mat.map) : null;
+    let factor = [1, 1, 1];
+    if (mat?.color) { const s = {}; mat.color.getRGB(s, THREE.SRGBColorSpace); factor = [s.r, s.g, s.b]; }
+    if (img && Math.max(...factor) - Math.min(...factor) < 1e-3) factor = [1, 1, 1]; // grey factor beside a texture = exporter default
+    out.push({ pos, idx, uv, col: img ? null : col, img, factor });
+  });
+  if (!out.length) throw new Error("No mesh found in the model.");
+  return out;
+}
+
+// ---------- AI generation through Hugging Face Spaces
+function filesIn(x, acc = []) {
+  if (!x) return acc;
+  if (typeof x === "string") { if (/^https?:/.test(x)) acc.push(x); return acc; }
+  if (Array.isArray(x)) { x.forEach(y => filesIn(y, acc)); return acc; }
+  if (typeof x === "object") { if (x.url) acc.push(x.url); else for (const k of ["value", "path"]) if (x[k]) filesIn(x[k], acc); }
+  return acc;
+}
+function pick3D(urls, prefer = "textured") {
+  const m = urls.filter(u => /\.(glb|gltf|obj)(\?|$)/i.test(u));
+  if (!m.length) throw new Error("The AI returned no 3D file.");
+  return m.find(u => u.toLowerCase().includes(prefer)) || m[m.length - 1];
+}
+async function callEp(app, api, name, known, handle_file, imgFile) {
+  const ep = api.named_endpoints?.[name];
+  if (!ep) throw new Error(`Endpoint ${name} not found (has: ${Object.keys(api.named_endpoints || {}).join(", ")})`);
+  const payload = {}; let usedImg = false;
+  for (const p of ep.parameters || []) {
+    const k = p.parameter_name || p.label;
+    if (k in known) payload[k] = known[k];
+    else if (imgFile && !usedImg && !p.parameter_has_default && /image|file/i.test(JSON.stringify(p.python_type || p.type || ""))) { payload[k] = handle_file(imgFile); usedImg = true; }
+  }
+  return (await app.predict(name, payload)).data;
+}
+async function runTrellis(app, api, hf, img, seed) {
+  try { await callEp(app, api, "/start_session", {}, hf); } catch (e) {}
+  let image = hf(img);
+  try { const pre = filesIn(await callEp(app, api, "/preprocess_image", { image }, hf, img)); if (pre[0]) image = hf(await (await fetch(pre[0])).blob()); } catch (e) {}
+  log("Building 3D shape and colors…"); bar(0.45, "TRELLIS: building model");
+  await callEp(app, api, "/image_to_3d", { image, multiimages: [], is_multiimage: false, seed, ss_guidance_strength: 7.5,
+    ss_sampling_steps: 12, slat_guidance_strength: 3, slat_sampling_steps: 12, multiimage_algo: "stochastic" }, hf, img);
+  log("Baking texture…"); bar(0.75, "TRELLIS: baking texture");
+  return pick3D(filesIn(await callEp(app, api, "/extract_glb", { mesh_simplify: 0.95, texture_size: 1024 }, hf)));
+}
+async function runHunyuan(app, api, hf, img, seed, prompt) {
+  log(prompt ? `Text → 3D: "${prompt}"` : "Building shape + texture…"); bar(0.5, "Hunyuan3D-2: generating");
+  const d = await callEp(app, api, "/generation_all", { caption: prompt || null, image: img ? hf(img) : null, steps: 30, guidance_scale: 5, seed,
+    octree_resolution: 256, check_box_rembg: true, num_chunks: 8000, randomize_seed: false }, hf, img);
+  return pick3D(filesIn(d), "textured");
+}
+async function generateModel(prompt) {
+  if (!st.image && !prompt) { log("Pick an image first."); say("Add an image in step 1, or describe the model in words."); return false; }
+  let ok = false;
+  const eng = prompt ? "Hunyuan3D-2" : document.querySelector("input[name=eng]:checked").value, seed = parseInt($("seed").value) || 0, token = $("tok").value.trim();
+  $("genBtn").disabled = true; bar(0.05, "Loading AI client");
+  try {
+    const { Client, handle_file } = await import(GRADIO);
+    const errs = [];
+    for (const space of SPACES[eng]) {
+      try {
+        log(`Connecting to ${space}…`); bar(0.15, "Joining free GPU queue (1–4 min)");
+        const app = await Client.connect(space, token ? { hf_token: token } : {});
+        const api = await app.view_api();
+        const url = eng === "TRELLIS" ? await runTrellis(app, api, handle_file, st.image, seed)
+                                      : await runHunyuan(app, api, handle_file, prompt ? null : st.image, seed, prompt);
+        bar(0.9, "Downloading model");
+        const res = await fetch(url, token ? { headers: { Authorization: "Bearer " + token } } : {});
+        if (!res.ok) throw new Error("download failed " + res.status);
+        const buf = await res.arrayBuffer(), ext = (url.match(/\.(glb|gltf|obj)/i) || [, "glb"])[1].toLowerCase();
+        const base = prompt ? prompt.slice(0, 40) : (st.image.name || "image").replace(/\.[^.]+$/, "");
+        setModel(await parseModel(buf, ext), ext, base, `Generated · ${eng}`);
+        st.genBlob = new Blob([buf], { type: "model/gltf-binary" });
+        addLink(`${st.name}_${eng}.${ext}`, st.genBlob, "AI model (GLB)", true);
+        log(`Done — model from ${space}. Now make print files (step 2).`);
+        errs.length = 0; ok = true; break;
+      } catch (e) {
+        let m = e?.message || String(e);
+        if (/quota|zerogpu|exceeded/i.test(m)) m += " — free GPU quota used up: add a free HF token or try again later.";
+        if (/fetch|cors|network/i.test(m)) m += " — the Space may be asleep or blocking this page; try the other engine.";
+        errs.push(`${space}: ${m}`); log(`× ${space}: ${m}`);
+      }
+    }
+    if (errs.length) log("All servers failed for this engine. Try the other engine, add a token, or wait a few minutes.");
+  } catch (e) { log("Could not load the AI client: " + e.message); }
+  $("genBtn").disabled = false; bar(null);
+  return ok;
+}
+$("genBtn").addEventListener("click", () => generateModel());
+
+// ---------- print prep
+function addLink(fname, blob, label, keep) {
+  if (!keep) { st.urls.forEach(u => URL.revokeObjectURL(u)); st.urls = []; }
+  const u = URL.createObjectURL(blob); st.urls.push(u);
+  const a = document.createElement("a"); a.href = u; a.download = fname;
+  a.innerHTML = `<span>${esc(label)}<br><small>${esc(fname)}</small></span><small>${(blob.size / 1048576).toFixed(1)} MB ↓</small>`;
+  $("dl").appendChild(a);
+}
+$("prepBtn").addEventListener("click", () => makeFiles());
+async function makeFiles() {
+  if (!st.model) { say("Load or generate a model first."); return false; }
+  const mode = document.querySelector("input[name=mode]:checked").value;
+  const multi = mode !== "single", single = mode !== "multi";
+  $("prepBtn").disabled = true; $("dl").replaceChildren(); $("sw").replaceChildren();
+  try {
+    const meshes = extractMeshes(st.model, st.ext, $("upax").value);
+    const r = await prepare(meshes, { height: +$("hgt").value, colors: +$("cols").value, detail: +$("det").value,
+      smooth: +$("smo").value, baseCut: +$("cut").value, multi, single }, bar);
+    log(r.log.join("\n"));
+    // preview (Z-up -> Y-up for the viewer)
+    const grp = new THREE.Group(); grp.rotation.x = -Math.PI / 2;
+    const shownParts = r.parts.length ? r.parts : [r.single];
+    for (const p of shownParts) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(p.positions, 3)); g.setIndex(new THREE.BufferAttribute(p.indices, 1)); g.computeVertexNormals();
+      grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(r.parts.length ? p.hex : "#cfd6dd"), roughness: .55 })));
+    }
+    show(grp, r.parts.length ? `${r.parts.length}-color print preview` : "Single-color print preview");
+    $("size").textContent = r.size.map(v => v.toFixed(1)).join(" × ") + " mm";
+    if (r.parts.length) $("sw").innerHTML = r.parts.map(p => `<div><b style="background:${p.hex}"></b>${p.hex} · ${(p.share * 100).toFixed(0)}%</div>`).join("");
+    // files (pause the viewer so packing gets the CPU)
+    bar(0.97, "Packing files"); busy = true; await new Promise(r => setTimeout(r, 30));
+    if (st.genBlob) addLink(`${st.name}_AI.glb`, st.genBlob, "AI model (GLB)", true);
+    if (r.parts.length) {
+      const z = new JSZip();
+      for (const [k, v] of Object.entries(threeMF(r.parts, st.name))) z.file(k, v);
+      addLink(`${st.name}_multicolor_${r.parts.length}col.3mf`, await z.generateAsync({ type: "blob", compression: "STORE" }), "Multicolor 3MF (AMS)", true);
+      const zs = new JSZip();
+      r.parts.forEach((p, i) => zs.file(`${st.name}_Color${i + 1}_${p.hex.slice(1)}.stl`, stlBinary(p.positions, p.indices)));
+      addLink(`${st.name}_color_parts_STL.zip`, await zs.generateAsync({ type: "blob", compression: "STORE" }), "Color parts as STLs (zip)", true);
+    }
+    if (r.single) addLink(`${st.name}_NoAMS_single_color.stl`, new Blob([stlBinary(r.single.positions, r.single.indices)]), "No AMS · single-color STL", true);
+    busy = false; $("prepBtn").disabled = false; bar(null);
+    return r;
+  } catch (e) { log("Print prep failed: " + e.message); }
+  busy = false; $("prepBtn").disabled = false; bar(null);
+  return false;
+}
+
+// ---------- chat
+function say(text, who = "bot") {
+  const d = document.createElement("div"); d.className = "msg " + who; d.textContent = text;
+  $("chat").appendChild(d); $("chat").scrollTop = 1e9;
+}
+function setRange(id, v) { const el = $(id); el.value = v; el.dispatchEvent(new Event("input")); return el.value; }
+function setRadio(id) { $(id).checked = true; }
+$("chatForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("chatIn").value.trim(); if (!text) return;
+  $("chatIn").value = ""; say(text, "me");
+  const t = text.toLowerCase(), did = [];
+  let m;
+  if ((m = t.match(/(\d+(?:\.\d+)?)\s*(mm|cm|in(?:ch(?:es)?)?|")(?:\s*(?:tall|high|height))?/))) {
+    let v = parseFloat(m[1]); if (m[2] === "cm") v *= 10; else if (m[2] !== "mm") v *= 25.4;
+    did.push(`height ${setRange("hgt", Math.round(v))} mm`);
+  }
+  if ((m = t.match(/(\d)\s*(?:colou?rs?|cols?|filaments?|slots?)/))) { did.push(`${setRange("cols", m[1])} colors`); if ($("mSingle").checked) setRadio("mBoth"); }
+  if (/no[\s-]*ams|single[\s-]*colou?r|one colou?r/.test(t)) { setRadio("mSingle"); did.push("No-AMS single color"); }
+  else if (/only (?:colou?r|ams)|ams only|multicolou?r only/.test(t)) { setRadio("mMulti"); did.push("multicolor only"); }
+  else if (/both|colou?r and no ams/.test(t)) { setRadio("mBoth"); did.push("color + No AMS"); }
+  if (/more detail|finer|high detail/.test(t)) did.push(`detail ${setRange("det", Math.min(300, +$("det").value + 40))}`);
+  if (/less detail|faster|low detail|coarser/.test(t)) did.push(`detail ${setRange("det", Math.max(100, +$("det").value - 40))}`);
+  if ((m = t.match(/detail\s*(\d{3})/))) did.push(`detail ${setRange("det", m[1])}`);
+  if (/smoother|more smooth/.test(t)) did.push(`smoothing ${setRange("smo", Math.min(1.5, +$("smo").value + 0.3).toFixed(1))}`);
+  if (/sharper|less smooth|no smooth/.test(t)) did.push(`smoothing ${setRange("smo", Math.max(0, +$("smo").value - 0.3).toFixed(1))}`);
+  if (/no (?:base|cut)/.test(t)) did.push(`base cut ${setRange("cut", 0)} mm`);
+  if (/trellis/.test(t)) { setRadio("engT"); did.push("engine TRELLIS"); }
+  if (/hunyuan/.test(t)) { setRadio("engH"); did.push("engine Hunyuan3D-2"); }
+  if (did.length) say("Set " + did.join(", ") + ".");
+
+  const wantsFiles = /make (?:the )?(?:print )?files|export|print files|^go$|^make it$|redo|again|update/.test(t);
+  const wantsGen = /^(?:generate|create|build)(?: it| from (?:the |my )?image)?$|from (?:the |my )?image/.test(t);
+  const leftover = t.replace(/(\d+(?:\.\d+)?)\s*(mm|cm|in(?:ch(?:es)?)?|")|\d\s*(colou?rs?|cols?|filaments?|slots?)|no[\s-]*ams|single[\s-]*colou?r|tall|high|height|detail|smooth(?:er)?|sharper|more|less|finer|faster|coarser|trellis|hunyuan|please|and|with|make files|print files|export|both|only|ams|no base|no cut|,|\./g, " ").trim();
+  const isPrompt = !wantsFiles && !wantsGen && leftover.split(/\s+/).filter(w => w.length > 2).length >= 2;
+
+  if (wantsGen) { say("Generating from your image — free GPU queue, usually 1–4 minutes."); if (await generateModel()) say("Model ready. Say \"make files\" when you want the print files."); else say("That didn't work — check the log, then try the other engine or add a token."); return; }
+  if (isPrompt) {
+    const prompt = text.replace(/^(?:make|create|generate|build|model|design)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:3d\s+model\s+of\s+)?/i, "");
+    say(`Making "${prompt}" with Hunyuan3D-2 text-to-3D — usually 1–4 minutes.`);
+    if (await generateModel(prompt)) say("Here it is. Want changes to size or colors, or should I make the files?");
+    else say("Text-to-3D didn't work on the free server right now. Upload a picture of what you want and say \"generate\".");
+    return;
+  }
+  if (wantsFiles || (did.length && st.model && st.made)) {
+    say("Making print files…");
+    const r = await makeFiles();
+    if (r) { st.made = true; say(`Done: ${r.size.map(v => v.toFixed(0)).join(" × ")} mm${r.parts.length ? `, ${r.parts.length} colors` : ""}. Download from Result.`); }
+    return;
+  }
+  if (!did.length) say("I can generate from your image (\"generate\"), make a model from a description, change height / colors / detail / smoothing, switch to No AMS, or \"make files\".");
+  else if (st.model) say("Say \"make files\" to apply.");
+});
+}
+</script>
+</body>
+</html>
