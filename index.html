@@ -646,6 +646,7 @@ if (!window.__hfFetch) {
   if (ES) window.EventSource = class extends ES { constructor(u, c) { super(u, { ...(c || {}), withCredentials: false }); } };
   window.__hfFetch = true;
 }
+const QUOTA_TIP = " — The free Hugging Face GPU time for your network is used up. Fix: make a free token at huggingface.co/settings/tokens (type: Read), paste it in the HF token box in step 1, and try again.";
 const SPACES = { "TRELLIS": ["trellis-community/TRELLIS", "JeffreyXiang/TRELLIS"],
                  "Hunyuan3D-2": ["tencent/Hunyuan3D-2", "tencent/Hunyuan3D-2mini-Turbo"] };
 const $ = id => document.getElementById(id);
@@ -785,7 +786,7 @@ async function callEp(app, api, name, known, handle_file, imgFile) {
 async function runTrellis(app, api, hf, img, seed) {
   try { await callEp(app, api, "/start_session", {}, hf); } catch (e) {}
   let image = hf(img);
-  try { const pre = filesIn(await callEp(app, api, "/preprocess_image", { image }, hf, img)); if (pre[0]) image = hf(await (await fetch(pre[0])).blob()); } catch (e) {}
+  try { const pre = filesIn(await callEp(app, api, "/preprocess_image", { image }, hf, img)); if (pre[0]) { const b = await (await fetch(pre[0])).blob(); image = hf(new File([b], "prep.png", { type: b.type || "image/png" })); } } catch (e) {}
   const opts = { image, multiimages: [], seed, ss_guidance_strength: 7.5, ss_sampling_steps: 12,
     slat_guidance_strength: 3, slat_sampling_steps: 12, multiimage_algo: "stochastic", mesh_simplify: 0.95, texture_size: 1024 };
   if (api.named_endpoints?.["/generate_and_extract_glb"]) {
@@ -807,18 +808,37 @@ async function runHunyuan(app, api, hf, img, seed, prompt) {
 async function generateModel(prompt) {
   if (!st.image && !prompt) { log("Pick an image first."); say("Add an image in step 1, or describe the model in words."); return false; }
   let ok = false;
-  const eng = prompt ? "Hunyuan3D-2" : document.querySelector("input[name=eng]:checked").value, seed = parseInt($("seed").value) || 0, token = $("tok").value.trim();
+  const eng = prompt ? "TRELLIS" : document.querySelector("input[name=eng]:checked").value, seed = parseInt($("seed").value) || 0, token = $("tok").value.trim();
   $("genBtn").disabled = true; bar(0.05, "Loading AI client");
   try {
     const { Client, handle_file } = await import(GRADIO);
     const errs = [];
+    if (prompt) {
+      // Free Spaces have text-to-3D turned off, so: text -> image (FLUX) -> 3D (TRELLIS)
+      let made = null;
+      for (const space of ["black-forest-labs/FLUX.1-schnell", "multimodalart/FLUX.1-merged"]) {
+        try {
+          log(`Drawing "${prompt}" with ${space}…`); bar(0.1, "Step 1/2: drawing the object");
+          const fx = await Client.connect(space, token ? { hf_token: token } : {});
+          const r = await fx.predict("/infer", { prompt: `${prompt}, single object, centered, full view, plain white background, studio product photo`,
+            seed, randomize_seed: false, width: 1024, height: 1024 });
+          const u = filesIn(r.data)[0]; if (!u) throw new Error("no image returned");
+          const b = await (await fetch(u)).blob();
+          made = new File([b], "prompt.webp", { type: b.type || "image/webp" }); break;
+        } catch (e) { let m = e?.message || String(e); if (/quota|zerogpu|exceeded/i.test(m)) m += QUOTA_TIP; log(`× ${space}: ${m}`); }
+      }
+      if (!made) throw new Error("Could not draw the object. " + ($("tok").value.trim() ? "Try again in a few minutes." : "Add a free Hugging Face token (step 1) and try again."));
+      st.image = made;
+      const im = document.createElement("img"); im.alt = "AI drawing of the prompt"; im.src = URL.createObjectURL(made); $("imgHint").replaceChildren(im);
+      log("Drawing ready — building the 3D model (step 2/2)…");
+    }
     for (const space of SPACES[eng]) {
       try {
         log(`Connecting to ${space}…`); bar(0.15, "Joining free GPU queue (1–4 min)");
         const app = await Client.connect(space, token ? { hf_token: token } : {});
         const api = await app.view_api();
         const url = eng === "TRELLIS" ? await runTrellis(app, api, handle_file, st.image, seed)
-                                      : await runHunyuan(app, api, handle_file, prompt ? null : st.image, seed, prompt);
+                                      : await runHunyuan(app, api, handle_file, st.image, seed, null);
         bar(0.9, "Downloading model");
         const res = await fetch(url, token ? { headers: { Authorization: "Bearer " + token } } : {});
         if (!res.ok) throw new Error("download failed " + res.status);
@@ -831,7 +851,7 @@ async function generateModel(prompt) {
         errs.length = 0; ok = true; break;
       } catch (e) {
         let m = e?.message || String(e);
-        if (/quota|zerogpu|exceeded/i.test(m)) m += " — free GPU quota used up: add a free HF token or try again later.";
+        if (/quota|zerogpu|exceeded/i.test(m)) m += QUOTA_TIP;
         if (/fetch|cors|network/i.test(m)) m += " — the Space may be asleep or blocking this page; try the other engine.";
         errs.push(`${space}: ${m}`); log(`× ${space}: ${m}`);
       }
@@ -842,6 +862,8 @@ async function generateModel(prompt) {
   return ok;
 }
 $("genBtn").addEventListener("click", () => generateModel());
+try { const t = localStorage.getItem("forge3d_hf"); if (t) $("tok").value = t; } catch (e) {}
+$("tok").addEventListener("change", () => { try { localStorage.setItem("forge3d_hf", $("tok").value.trim()); } catch (e) {} });
 
 // ---------- print prep
 function addLink(fname, blob, label, keep) {
@@ -931,9 +953,9 @@ $("chatForm").addEventListener("submit", async e => {
   if (wantsGen) { say("Generating from your image — free GPU queue, usually 1–4 minutes."); if (await generateModel()) say("Model ready. Say \"make files\" when you want the print files."); else say("That didn't work — check the log, then try the other engine or add a token."); return; }
   if (isPrompt) {
     const prompt = text.replace(/^(?:ma?ke?|mkae|create|generate|build|model|design)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:(?:3d\s+)?model\s+of\s+(?:a\s+|an\s+)?)?/i, "").trim() || text;
-    say(`Making "${prompt}" with Hunyuan3D-2 text-to-3D — usually 1–4 minutes.`);
+    say(`Making "${prompt}": first an AI drawing, then the 3D model — usually 2–5 minutes.`);
     if (await generateModel(prompt)) say("Here it is. Want changes to size or colors, or should I make the files?");
-    else say("Text-to-3D didn't work on the free server right now. Upload a picture of what you want and say \"generate\".");
+    else say("That didn't finish — the Log box says why. Most often it's the free GPU limit: add a free Hugging Face token in step 1 and try again.");
     return;
   }
   if (wantsFiles || (did.length && st.model && st.made)) {
